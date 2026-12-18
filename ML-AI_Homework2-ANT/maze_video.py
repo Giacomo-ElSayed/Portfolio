@@ -1,22 +1,17 @@
-# Same session as maze_run.py: model, cfg, mjcf_xml, encode_state, plan_fn already defined.
-# Colab: pip install mediapy, and os.environ["MUJOCO_GL"] = "egl" BEFORE the first `import mujoco`.
-# One run of the unknown maze, two videos written to disk frame by frame (nothing piles up in memory):
-#   maze_top.mp4  top view of the whole maze, sped up (one frame every SKIP control steps)
-#   maze_pov.mp4  camera behind the Ant, real time (every control step, 25 fps)
 import numpy as np, mujoco, mediapy as media
 from IPython.display import Video, display
 from maze_lib import gen_maze
 from sim_maze import build_scene, cell_center, cell_of, execute
 
-SIZE, SEED, SKIP = 15, 13, 8          # TODO: SKIP = speed-up of the top view
-TRAIL = (0.2, 0.6, 1.0, 0.5)          # TODO: RGBA of the visited cells
-POV_DIST, POV_ELEV, SMOOTH = 1.8, -35, 0.95    # TODO: follow camera (distance [m], elevation [deg], heading inertia)
-TOP_SHAPE, POV_SHAPE = (480, 640), (360, 480)  # TODO: (height, width)
+SIZE, SEED, SKIP = 15, 13, 8        
+TRAIL = (0.2, 0.6, 1.0, 0.5)          # trace
+POV_DIST, POV_ELEV, SMOOTH = 1.8, -35, 0.95    
+TOP_SHAPE, POV_SHAPE = (480, 640), (360, 480)  
 
 L = cfg["cell"]
 maze, start, goal = gen_maze(SIZE, SEED)
 scene = build_scene(mjcf_xml, maze, goal, L, cfg["tol"])
-trail = set()                                                 # cells the Ant has been in
+trail = set()                                                 # cells the Ant visited
 
 top_r, pov_r = mujoco.Renderer(scene, *TOP_SHAPE), mujoco.Renderer(scene, *POV_SHAPE)
 top = mujoco.MjvCamera()                                      # top view of the whole maze
@@ -27,7 +22,7 @@ heading = cell_center(goal, maze.shape, L) - cell_center(start, maze.shape, L)
 heading = heading / np.linalg.norm(heading)                  # initial camera direction: towards the goal
 
 def draw_trail(sc):
-    """Flat translucent tiles on the visited cells (drawn into the frame only, not into the physics)."""
+    """tiles on the visited cells drawn into the frame only"""
     for cell in trail:
         if sc.ngeom >= sc.maxgeom:
             break
@@ -38,7 +33,7 @@ def draw_trail(sc):
         sc.ngeom += 1
 
 def follow(data):
-    """Camera behind the direction of travel (the torso yaw spins, so it is not used): smoothed velocity heading."""
+    """Camera behind the direction of travel with smoothed velocity heading"""
     global heading
     v = data.qvel[:2]
     if np.linalg.norm(v) > 0.05:
