@@ -1,4 +1,3 @@
-# Same folder: ant_env.py, ant_skeleton.py, sim_maze.py, maze_lib.py and the checkpoint ant_policy.pt
 import pandas as pd
 import torch
 from ant_env import mjcf_xml, encode_state
@@ -6,16 +5,16 @@ from ant_skeleton import AntMLP
 from maze_lib import gen_maze, grid_search, AStar, manhattan
 from sim_maze import build_scene, execute
 
-ck = torch.load("ant_policy.pt", weights_only=False)          # TODO: path; weights_only=False: it holds numpy arrays
+ck = torch.load("ant_policy.pt", weights_only=False)      
 model = AntMLP(ck["mean"], ck["std"], ck["cfg"]["hidden"])
 model.load_state_dict(ck["state"]); model.eval()
-cfg = {**ck["cfg"], "cell": 1.0, "tol": 0.1}                  # TODO
+cfg = {**ck["cfg"], "cell": 1.0, "tol": 0.1}                 
 
 plan_fn = lambda known, a, b: grid_search(AStar, manhattan, a, b, known)["path"]
 
 rows = []
-for size in (9, 11, 15):                                     # TODO: odd sizes
-    for s in range(20):                                      # TODO: seeds
+for size in (9, 11, 15):                                     
+    for s in range(20):                                      
         maze, start, goal = gen_maze(size, s)
         scene = build_scene(mjcf_xml, maze, goal, cfg["cell"], cfg["tol"])
         shortest = grid_search(AStar, manhattan, start, goal, maze)["cost"]
