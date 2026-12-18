@@ -1,9 +1,8 @@
-"""Ant model (from the course notebook) and encode_state.
+"""Given Ant model and encode_state
 
-Two changes with respect to the course notebook, both checked against the dataset:
-  - encode_state uses mjOBJ_XBODY (torso frame), as the dataset was recorded; with mjOBJ_BODY
-    (inertial frame, rotated by a constant matrix) the velocity features differ from the dataset;
-  - info["robot_yaw"] returns the torso yaw (the notebook returned the global variable yaw = 0).
+Two changes with respect to the course notebook:
+  - encode_state uses mjOBJ_XBODY (torso frame), as the dataset was recorded
+  - info["robot_yaw"] returns the torso yaw
 """
 import mujoco
 import numpy as np
