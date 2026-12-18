@@ -1,4 +1,4 @@
-"""Ant walk policy (behaviour cloning). Minimal version: fill the TODOs."""
+"""Ant walk policy, with a Configuration dictonary i use for master tweaks"""
 import itertools
 import numpy as np
 import torch
@@ -6,9 +6,9 @@ from torch import nn
 from torch.utils.data import Dataset, DataLoader
 import mujoco
 
-# TODO: set your own values
+
 CFG = dict(
-    fractions=(0.8, 0.1, 0.1),   # train / val / test, by episode
+    fractions=(0.8, 0.1, 0.1),   # train / val / test
     only_success=False,          # True: train only on successful episodes
     hidden=(256, 256),
     lr=1e-3,
@@ -16,18 +16,17 @@ CFG = dict(
     epochs=60,
     seed=0,
     # walking
-    tol=0.1,                     # reached if distance to target < tol [m]
+    tol=0.1,                     # tolerance to target < tol [m]
     max_steps=500,
-    stall_speed=0.05,            # torso speed below this = stalled [m/s]
+    stall_speed=0.05,            # speed lowerbound = stalled [m/s]
     stall_steps=5,
     kick=0.5,                    # amplitude of random torques to unstick
 )
-GRID = dict(hidden=[(128, 128), (256, 256)], lr=[1e-3, 3e-4])   # TODO
+GRID = dict(hidden=[(128, 128), (256, 256)], lr=[1e-3, 3e-4])   # net configuration trials, based on net size and learning rates
 
-
-# ---------------------------------------------------------------- data
+#data preprocessing
 def split_episodes(episode, perturbed, fractions, seed):
-    """Episode ids (train, val, test). `perturbed` is per-episode (indexed by id)."""
+    """Episode ids (train, val, test). `perturbed` is per-episode indexed by id."""
     rng = np.random.default_rng(seed)
     ids = np.unique(episode)
     parts = [[], [], []]
@@ -49,8 +48,8 @@ def select_rows(episode, ids, success=None, only_success=False):
 
 class AntDataset(Dataset):
     def __init__(self, obs, act, mean, std):
-        self.x = torch.tensor((obs - mean) / std, dtype=torch.float32)
-        self.y = torch.tensor(act, dtype=torch.float32)
+        self.x = torch.tensor((obs - mean) / std, dtype=torch.float32) #norm
+        self.y = torch.tensor(act, dtype=torch.float32) #actions
 
     def __len__(self):
         return len(self.x)
@@ -60,7 +59,7 @@ class AntDataset(Dataset):
 
 
 def build_datasets(dataset, cfg):
-    """train_ds, val_ds, test_ds, mean, std (stats from train only)."""
+    """train_ds, val_ds, test_ds, mean, std with values from train only."""
     ep = dataset["episode"]
     tr, va, te = split_episodes(ep, dataset["episode_perturbed"], cfg["fractions"], cfg["seed"])
     obs, act = dataset["observations"], dataset["actions"]
@@ -78,7 +77,7 @@ def build_loaders(train_ds, val_ds, test_ds, batch_size):
             DataLoader(test_ds, batch_size))
 
 
-# ---------------------------------------------------------------- model
+# model
 class AntMLP(nn.Module):
     def __init__(self, mean, std, hidden=(256, 256)):
         super().__init__()
@@ -86,10 +85,10 @@ class AntMLP(nn.Module):
         self.register_buffer("std", torch.tensor(std, dtype=torch.float32))
         sizes, layers = [28, *hidden], []
         for i, o in zip(sizes[:-1], sizes[1:]):
-            layers += [nn.Linear(i, o), nn.Tanh()]          # TODO: activation
+            layers += [nn.Linear(i, o), nn.Tanh()]          # as activation it is chosen tanh
         self.net = nn.Sequential(*layers, nn.Linear(sizes[-1], 8), nn.Tanh())
 
-    def forward(self, x):                        # x: already normalised by the dataset
+    def forward(self, x):                        # x
         return self.net(x)
 
     def act(self, state):                        # raw state from encode_state
@@ -98,14 +97,14 @@ class AntMLP(nn.Module):
             return self.net(x).numpy()
 
 
-# ---------------------------------------------------------------- training
+# training
 def run_epoch(model, loader, optimizer=None):
     train = optimizer is not None
     model.train(train)
     total, n = 0.0, 0
     with torch.set_grad_enabled(train):
         for x, y in loader:
-            loss = nn.functional.mse_loss(model(x), y)    # TODO: other loss?
+            loss = nn.functional.mse_loss(model(x), y) #MSE loss
             if train:
                 optimizer.zero_grad()
                 loss.backward()
@@ -116,7 +115,7 @@ def run_epoch(model, loader, optimizer=None):
 
 
 def fit(model, train_loader, val_loader, cfg):
-    opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])   # TODO: scheduler?
+    opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
     hist, best, best_state = [], float("inf"), None
     for e in range(cfg["epochs"]):
         tr, va = run_epoch(model, train_loader, opt), run_epoch(model, val_loader)
@@ -128,7 +127,7 @@ def fit(model, train_loader, val_loader, cfg):
 
 
 def grid_search(dataset, base_cfg, grid):
-    """Returns the results sorted by validation loss. Add training time if you want."""
+    """Returns the results sorted by validation loss"""
     results = []
     for values in itertools.product(*grid.values()):
         cfg = {**base_cfg, **dict(zip(grid.keys(), values))}
@@ -139,9 +138,9 @@ def grid_search(dataset, base_cfg, grid):
     return sorted(results, key=lambda r: r[0])
 
 
-# ---------------------------------------------------------------- testing
+# testing
 def offline_test(model, test_loader):
-    return run_epoch(model, test_loader)         # sanity check only
+    return run_epoch(model, test_loader)
 
 
 def walk_to(mj_model, data, policy, target, encode_state, rng, cfg, on_step=None):
@@ -185,7 +184,7 @@ def reset_ant(mj_model, rng):
 
 def eval_single_cell(mj_model, policy, encode_state, cfg):
     """Fresh start, random yaw, 4 directions, n_seeds seeds -> success rates."""
-    cell, n_seeds = cfg.get("cell", 0.8), cfg.get("n_seeds", 10)   # TODO
+    cell, n_seeds = cfg.get("cell", 0.8), cfg.get("n_seeds", 10) #set at 0.8m
     ok = ok_pure = n = 0
     for seed in range(n_seeds):
         rng = np.random.default_rng(seed)
@@ -200,7 +199,7 @@ def eval_single_cell(mj_model, policy, encode_state, cfg):
 
 def eval_chain(mj_model, policy, encode_state, cfg):
     """Chains of consecutive cells, NO reset in between. Stops at the first failure."""
-    cell = cfg.get("cell", 1)                                   # TODO i set 1 to test it for online execution
+    cell = cfg.get("cell", 1)                                   # set 1 to test it for online execution
     n_chains, length = cfg.get("n_chains", 10), cfg.get("chain_len", 30)
     done, complete, kicks_tot, attempts = [], 0, 0, 0
     for seed in range(n_chains):
