@@ -1,4 +1,4 @@
-"""Maze generation and search: the reusable cells of AI_Maze.ipynb."""
+"""Maze generation and search: the reusable cells of AI_Maze.ipynb with algorithms refactored compared to standard implementations, for cleaner reading"""
 import heapq, random, time
 import numpy as np
 import pandas as pd
@@ -6,21 +6,20 @@ import matplotlib.pyplot as plt
 
 seed = 327
 
-# TODO: set your own values
-SIZES = [11, 21, 51, 101, 201]     # odd side lengths (blocks); 51/101/201 = "much larger grids"
-SEEDS = range(10)                  # mazes per size
-LOOPS = 0.1                        # fraction of removable walls that are opened (adds loops)
+SIZES = [11, 21, 51, 101, 201]     # side lengths
+SEEDS = range(10)                  # mazes per size with their own seeds
+LOOPS = 0.1                        # fraction of removable walls that are opened, done opening loops
 
 #Maze generation function, parametrized on equal-side lenght size
-MOVES = [(-1, 0), (0, 1), (1, 0), (0, -1)]      # unit cost each; names (n, e, s, w) are just a convention
+MOVES = [(-1, 0), (0, 1), (1, 0), (0, -1)]      # unit cost each
 
 def gen_maze(size=11, seed=seed, loops=LOOPS):
     """Grid of blocks (1 = wall, 0 = free), `size` odd. Returns maze, start, goal.
 
     Rooms sit on odd indices. A depth-first walk carves a perfect maze (a unique path
     between any two cells); then a fraction `loops` of the walls between two free rooms
-    is opened, so that alternative paths exist. Same seed -> same maze.
-    The goal is reachable by construction.
+    is opened, so that alternative paths exist. Same seed gets same maze.
+    The goal is reachable by construction. Default maze size contructor is 11 but in the AI_Maze notebook all SIZES are tested.
     """
     assert size % 2 == 1 and size >= 5, "size must be odd"
     rng = random.Random(seed)
@@ -40,9 +39,9 @@ def gen_maze(size=11, seed=seed, loops=LOOPS):
     walls = [(r, c) for r in range(1, size - 1) for c in range(1, size - 1)
              if maze[r, c] and (r + c) % 2 == 1                      # wall between two rooms
              and sum(maze[r + dr, c + dc] == 0 for dr, dc in MOVES) == 2]
-    for r, c in rng.sample(walls, int(loops * len(walls))):          # TODO: loops policy
+    for r, c in rng.sample(walls, int(loops * len(walls))):          
         maze[r, c] = 0
-    return maze, (1, 1), (size - 2, size - 2)                        # TODO: start/goal choice
+    return maze, (1, 1), (size - 2, size - 2)                        
 
 
 def print_maze(maze, start=None, goal=None, path=None):
@@ -52,17 +51,17 @@ def print_maze(maze, start=None, goal=None, path=None):
     if goal: out[goal[0]][goal[1]] = "G"
     print("\n".join("".join(row) for row in out))
 
-# Path finding: heuristics
+#  heuristics
 def manhattan(a, b):
     """Admissible and consistent on a 4-connected grid with unit costs:
-    every move changes |dr| + |dc| by exactly 1, so h(n) <= 1 + h(n') and h(goal) = 0.
-    TODO: write the proof in the report."""
+    every move changes |dr| + |dc| by exactly 1, so h(n) <= 1 + h(n') and h(goal) = 0
+    """
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 def zero(a, b):
     return 0
 
-#A* implementation (own code, no path-finding libraries)
+#A*
 def neighbors(maze, cell):
     r, c = cell
     return [(r + dr, c + dc) for dr, dc in MOVES
@@ -70,7 +69,7 @@ def neighbors(maze, cell):
 
 
 class Solver:
-    """Best-first search on the grid. Subclasses only define the priority of a node."""
+    """Best-first search on the grid"""
     def __init__(self, heuristic):
         self.h = heuristic
 
@@ -80,7 +79,7 @@ class Solver:
     def solve(self, maze, start, goal):
         """Returns dict: path (list of cells or None), cost, expanded, time."""
         t0 = time.perf_counter()
-        tie = 0                                                       # tie-breaking: FIFO. TODO: compare others
+        tie = 0                                                       # tie-breaking: FIFO
         heap = [(self.priority(0, self.h(start, goal)), tie, 0, start)]
         best, parent, closed, expanded = {start: 0}, {start: None}, set(), 0
         while heap:
@@ -106,21 +105,19 @@ class Solver:
 class AStar(Solver):
     def priority(self, g, h): return g + h
 
-class UCS(Solver):                    # same code, h ignored
+class UCS(Solver):                   
     def priority(self, g, h): return g
 
-class Greedy(Solver):                 # same code, g ignored
+class Greedy(Solver):              
     def priority(self, g, h): return h
 
-# UCS and greedy are our own too (not imported): same counting of expanded nodes and same timer,
-# so that the comparison with A* is fair.
 
 def grid_search(solver, heuristic, start, goal, maze):
     return solver(heuristic).solve(maze, start, goal)
 
 
 def evaluate(solvers, sizes=SIZES, seeds=SEEDS, loops=LOOPS):
-    """One row per (size, seed, solver): path cost, expanded nodes, run time."""
+    """One row per (size, seed, solver): path cost, expanded nodes, run time"""
     rows = []
     for size in sizes:
         for s in seeds:
